@@ -1,0 +1,81 @@
+{% extends 'invoice_app/base.html' %}
+
+{% block extra_css %}
+<style>
+    .invoice-card {
+        background: white;
+        border-radius: 10px;
+        padding: 30px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+    }
+    
+    th, td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    th {
+        background: #667eea;
+        color: white;
+        font-weight: 600;
+    }
+    
+    tr:hover {
+        background: #f8f9ff;
+    }
+    
+    .btn-view {
+        background: #667eea;
+        color: white;
+        padding: 6px 12px;
+        border-radius: 4px;
+        text-decoration: none;
+        font-size: 12px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="invoice-card">
+    <h1>All Processed Invoices</h1>
+    
+    <table>
+        <thead>
+            <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Total Amount</th>
+                <th>Processed At</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for invoice in invoices %}
+            <tr>
+                <td>{{ invoice.invoice_number }}</td>
+                <td>{{ invoice.invoice_date|default:"N/A" }}</td>
+                <td>₹{{ invoice.total_amount }}</td>
+                <td>{{ invoice.extracted_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                    <a href="{% url 'invoice_app:view_invoice' invoice.id %}" class="btn-view">View Details</a>
+                    {% if invoice.csv_file %}
+                    <a href="{% url 'invoice_app:download_csv' invoice.csv_file.id %}" class="btn-view" style="background: #10b981;">Download CSV</a>
+                    {% endif %}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5" style="text-align: center;">No invoices processed yet</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

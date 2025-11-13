@@ -1,0 +1,6 @@
+Invoice Number: INV-2025-1001
+Date: 2025-10-29
+Item1: 5000
+Item2: 3000
+Item3: 2500
+Total: 10500

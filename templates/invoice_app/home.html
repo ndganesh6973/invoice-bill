@@ -1,0 +1,287 @@
+{% extends 'invoice_app/base.html' %}
+
+{% block extra_css %}
+<style>
+    .upload-card {
+        background: white;
+        border-radius: 10px;
+        padding: 40px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        max-width: 600px;
+        margin: 0 auto 30px;
+    }
+    
+    .upload-area {
+        border: 2px dashed #667eea;
+        border-radius: 8px;
+        padding: 40px;
+        text-align: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        background: #f8f9ff;
+    }
+    
+    .upload-area:hover {
+        border-color: #764ba2;
+        background: #f0f1ff;
+    }
+    
+    .upload-icon {
+        font-size: 40px;
+        margin-bottom: 10px;
+    }
+    
+    #fileInput {
+        display: none;
+    }
+    
+    .button-group {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+    }
+    
+    button {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+    
+    .btn-upload {
+        background: #667eea;
+        color: white;
+    }
+    
+    .btn-upload:hover {
+        background: #5568d3;
+    }
+    
+    .btn-reset {
+        background: #e0e0e0;
+        color: #333;
+    }
+    
+    .results {
+        background: white;
+        border-radius: 10px;
+        padding: 30px;
+        margin-top: 20px;
+        display: none;
+    }
+    
+    .results.show {
+        display: block;
+    }
+    
+    .result-section {
+        margin-bottom: 20px;
+    }
+    
+    .result-title {
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 10px;
+        font-size: 16px;
+    }
+    
+    .data-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    .btn-download {
+        background: #10b981;
+        color: white;
+        width: 100%;
+        margin-top: 20px;
+    }
+    
+    .message {
+        padding: 12px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        display: none;
+    }
+    
+    .message.show {
+        display: block;
+    }
+    
+    .message.success {
+        background: #d4edda;
+        color: #155724;
+    }
+    
+    .message.error {
+        background: #f8d7da;
+        color: #721c24;
+    }
+    
+    .loading {
+        display: none;
+        text-align: center;
+        margin: 20px 0;
+    }
+    
+    .spinner {
+        border: 4px solid #f3f3f3;
+        border-top: 4px solid #667eea;
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto;
+    }
+    
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="upload-card">
+    <h1 style="text-align: center; margin-bottom: 30px;">Upload Invoice</h1>
+    
+    <div class="message" id="message"></div>
+    
+    <form id="uploadForm" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <div class="upload-text">Click to upload or drag and drop</div>
+            <div style="color: #999; font-size: 12px;">Supported: .txt files (Max 16MB)</div>
+            <input type="file" id="fileInput" name="file" accept=".txt">
+        </div>
+        
+        <div class="button-group">
+            <button type="submit" class="btn-upload">Upload & Process</button>
+            <button type="button" class="btn-reset" id="resetBtn">Reset</button>
+        </div>
+    </form>
+    
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p>Processing your file...</p>
+    </div>
+    
+    <div class="results" id="results">
+        <div class="result-section">
+            <div class="result-title">📊 Extracted Invoice Data</div>
+            <div id="extractedData"></div>
+        </div>
+        
+        <button class="btn-download" id="downloadBtn">⬇️ Download CSV</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const uploadForm = document.getElementById('uploadForm');
+    const resetBtn = document.getElementById('resetBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const loading = document.getElementById('loading');
+    const results = document.getElementById('results');
+    const message = document.getElementById('message');
+    
+    let currentCsvId = null;
+
+    uploadArea.addEventListener('click', () => fileInput.click());
+    
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) {
+            uploadArea.querySelector('.upload-text').textContent = e.target.files[0].name;
+        }
+    });
+
+    uploadForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        if (!fileInput.files[0]) {
+            showMessage('Please select a file', 'error');
+            return;
+        }
+
+        const formData = new FormData(uploadForm);
+        loading.style.display = 'block';
+        results.classList.remove('show');
+
+        try {
+            const response = await fetch('/api/upload/', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-CSRFToken': formData.get('csrfmiddlewaretoken')
+                }
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                currentCsvId = data.data.csv_id;
+                displayResults(data.data);
+                showMessage('File processed successfully!', 'success');
+            } else {
+                showMessage(data.message || 'Error processing file', 'error');
+            }
+        } catch (error) {
+            showMessage('Network error: ' + error.message, 'error');
+        } finally {
+            loading.style.display = 'none';
+        }
+    });
+
+    function displayResults(data) {
+        let html = `
+            <div class="data-item">
+                <span>Invoice Number</span>
+                <strong>${data.invoice_number}</strong>
+            </div>
+            <div class="data-item">
+                <span>Date</span>
+                <strong>${data.invoice_date || 'N/A'}</strong>
+            </div>
+            <div class="data-item">
+                <span>Items Count</span>
+                <strong>${data.items.length}</strong>
+            </div>
+            <div class="data-item">
+                <span>Total Amount</span>
+                <strong>₹${data.total_amount.toFixed(2)}</strong>
+            </div>
+        `;
+        document.getElementById('extractedData').innerHTML = html;
+        results.classList.add('show');
+    }
+
+    downloadBtn.addEventListener('click', () => {
+        if (currentCsvId) {
+            window.location.href = `/api/download/${currentCsvId}/`;
+        }
+    });
+
+    resetBtn.addEventListener('click', () => {
+        uploadForm.reset();
+        uploadArea.querySelector('.upload-text').textContent = 'Click to upload or drag and drop';
+        results.classList.remove('show');
+        message.classList.remove('show');
+    });
+
+    function showMessage(text, type) {
+        message.textContent = text;
+        message.className = `message show ${type}`;
+        setTimeout(() => message.classList.remove('show'), 4000);
+    }
+</script>
+{% endblock %}
